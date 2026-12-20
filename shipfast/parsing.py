@@ -98,14 +98,14 @@ def parse_datetime(value) -> dt.datetime | None:
         return d
 
     # DD.MM.YYYY [HH:MM[:SS]]
-    for fmt in ("%d.%m.%Y %H:%M:%S", "%d.%m.%Y %H:%M", "%d.%m.%Y"):
+    for fmt in ("%d.%m.%Y %H:%M:%S", "%d.%m.%Y %H:%M"):
         try:
             return dt.datetime.strptime(s, fmt)
         except ValueError:
             pass
 
     # MM/DD/YYYY [HH:MM[:SS]]
-    for fmt in ("%m/%d/%Y %H:%M:%S", "%m/%d/%Y %H:%M", "%m/%d/%Y"):
+    for fmt in ("%m/%d/%Y %H:%M:%S", "%m/%d/%Y %H:%M"):
         try:
             return dt.datetime.strptime(s, fmt)
         except ValueError:
