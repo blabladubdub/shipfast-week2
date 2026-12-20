@@ -1,20 +1,77 @@
 """T5–T6: tracking events and delivery metrics."""
 from __future__ import annotations
 
-import json  # noqa: F401  (for T5)
-import pathlib  # noqa: F401  (for T5)
+import json
+import pathlib
 
 import pandas as pd
 
-from .parsing import parse_datetime  # noqa: F401  (for T5)
+from .parsing import parse_datetime
 
 EVENT_COLUMNS = ["event_id", "shipment_id", "type", "ts"]
 METRIC_COLUMNS = ["shipment_id", "delivered_at", "transit_hours", "on_time"]
 
 
-def read_events(folder) -> tuple[pd.DataFrame, dict]:
-    """T5. Read every *.jsonl file in folder -> (events DataFrame, stats dict)."""
-    raise NotImplementedError
+def read_events(folder):
+    files = sorted(pathlib.Path(folder).glob("*.jsonl"))
+    stats = {"files": len(files), "lines": 0, "bad_lines": 0, "duplicates": 0, "events": 0}
+    seen = set()
+    rows = []
+
+    for f in files:
+        with open(f, encoding="utf-8") as fh:
+            for line in fh:
+                # (a) bo'sh qator -> hisoblanmaydi
+                if not line.strip():
+                    continue
+
+                # (b)
+                stats["lines"] += 1
+
+                # (c)
+                try:
+                    obj = json.loads(line)
+                except json.JSONDecodeError:
+                    stats["bad_lines"] += 1
+                    continue
+
+                # (d)
+                if not isinstance(obj, dict) or any(obj.get(k) in (None, "") for k in EVENT_COLUMNS):
+                    stats["bad_lines"] += 1
+                    continue
+
+                # (e)
+                try:
+                    ts = parse_datetime(obj["ts"])
+                except (ValueError, TypeError):
+                    stats["bad_lines"] += 1
+                    continue
+                if ts is None:
+                    stats["bad_lines"] += 1
+                    continue
+
+                # (f)
+                if obj["event_id"] in seen:
+                    stats["duplicates"] += 1
+                    continue
+
+                # (g)
+                seen.add(obj["event_id"])
+                rows.append({
+                    "event_id": obj["event_id"],
+                    "shipment_id": obj["shipment_id"],
+                    "type": obj["type"],
+                    "ts": ts,
+                })
+
+    # (h)
+    events = pd.DataFrame(rows, columns=EVENT_COLUMNS)
+    # (i)
+    events = events.sort_values(["ts", "event_id"]).reset_index(drop=True)
+    # (j)
+    stats["events"] = len(events)
+    # (k)
+    return events, stats
 
 
 def _none_if_na(value):
