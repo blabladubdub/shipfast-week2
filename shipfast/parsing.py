@@ -10,9 +10,63 @@ TASHKENT = dt.timezone(dt.timedelta(hours=5))
 _ISO_RE = r"\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}(:\d{2})?(Z|[+-]\d{2}:\d{2})?"
 
 
+def _group(text, sep):
+    groups = text.split(sep)
+    if not 1 <= len(groups[0]) <= 3:
+        raise ValueError(f"invalid thousands grouping: {text!r}")
+    if any(len(g) != 3 for g in groups[1:]):
+        raise ValueError(f"invalid thousands grouping: {text!r}")
+    return "".join(groups)
+
+
 def parse_amount(value) -> Decimal | None:
     """T1. A money string (or int/Decimal) -> Decimal with exactly 2 decimals, None if empty, ValueError if invalid."""
-    raise NotImplementedError
+    if value is None:
+        return None
+    if isinstance(value, (int, Decimal)):
+        d = Decimal(value)
+        if d != d.quantize(Decimal("0.01")):
+            raise ValueError(f"invalid amount: {value!r}")
+        return d.quantize(Decimal("0.01"))
+    if not isinstance(value, str):
+        value = str(value)
+    if value.strip().lower() in {"", "-", "n/a", "na", "null", "none"}:
+        return None
+
+    s = re.sub(r"\s", "", value).replace("$", "")
+    s = re.sub(r"so'm|som|uzs|usd|kzt", "", s, flags=re.IGNORECASE)
+
+    neg = s.startswith("-")
+    if neg:
+        s = s[1:]
+    if not re.fullmatch(r"\d[\d.,]*\d|\d", s):
+        raise ValueError(f"invalid amount: {value!r}")
+
+    if "." in s and "," in s:
+        dec = "." if s.rfind(".") > s.rfind(",") else ","
+        thou = "," if dec == "." else "."
+        if s.count(dec) != 1:
+            raise ValueError(f"invalid amount: {value!r}")
+        int_part, frac = s.split(dec)
+        if len(frac) not in (1, 2):
+            raise ValueError(f"invalid amount: {value!r}")
+        int_part = _group(int_part, thou)
+    elif "." in s or "," in s:
+        sep = "." if "." in s else ","
+        parts = s.split(sep)
+        if len(parts) == 2 and len(parts[1]) in (1, 2):
+            int_part, frac = parts
+        elif len(parts) > 2 or len(parts[1]) == 3:
+            int_part = _group(s, sep)
+            frac = ""
+        else:
+            raise ValueError(f"invalid amount: {value!r}")
+    else:
+        int_part = s
+        frac = ""
+
+    d = Decimal(int_part + "." + (frac or "0")).quantize(Decimal("0.01"))
+    return -d if neg else d
 
 
 def parse_datetime(value) -> dt.datetime | None:
